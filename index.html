@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <title>Crown Gedgets</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <!-- Stripe (পেমেন্ট চালু করতে পরে যোগ করো) -->
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    :root {
+      --radius: 10px;
+      --shadow: 0 12px 30px rgba(0,0,0,0.07);
+      font-family: "Noto Sans Bengali", system-ui, sans-serif;
+    }
+    *{box-sizing:border-box;}
+    body{margin:0;background:#f0f4f9;color:#1d2733;}
+    header{background:#0d1b2a;color:#fff;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;}
+    .brand{font-size:1.5rem;font-weight:700;display:flex;align-items:center;gap:6px;}
+    .search{flex:1;min-width:200px;position:relative;}
+    .search input{width:100%;padding:10px 14px;border:none;border-radius:8px;font-size:0.9rem;}
+    .nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+    .btn{background:#ff8c00;padding:8px 14px;border:none;border-radius:8px;color:#fff;cursor:pointer;font-weight:600;font-size:0.85rem;}
+    .container{max-width:1110px;margin:20px auto;padding:0 16px;display:grid;grid-template-columns:1fr 320px;gap:24px;}
+    .products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;}
+    .card{background:#fff;border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;position:relative;}
+    .card img{width:100%;border-radius:6px;object-fit:cover;height:140px;}
+    .price{font-weight:700;margin-top:auto;font-size:1rem;}
+    .cart-panel{background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:16px;position:sticky;top:20px;font-size:0.9rem;}
+    .cart-item{display:flex;justify-content:space-between;margin-bottom:10px;gap:6px;}
+    .small{font-size:.75rem;color:#555;}
+    @media (max-width:960px){
+      .container{grid-template-columns:1fr;}
+      .cart-panel{position:static;margin-top:18px;}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div>Crown Gedgets</div>
+      <div style="background:#ffd700;color:#000;padding:2px 8px;border-radius:6px;font-size:.7rem;margin-left:4px;">গ্যাজেট বাজার</div>
+    </div>
+    <div class="search">
+      <input id="searchInput" placeholder="খুঁজো: ফোন, হেডফোন, চার্জার..." />
+    </div>
+    <div class="nav">
+      <button class="btn" id="checkoutBtn">চেকআউট</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div>
+      <div style="margin-bottom:12px;">
+        <strong>প্রোডাক্টস</strong>
+      </div>
+      <div class="products" id="productsGrid">
+        <!-- প্রোডাক্ট কার্ডগুলো এখানে লোড হবে -->
+      </div>
+    </div>
+    <aside>
+      <div class="cart-panel">
+        <div><strong>কার্ট</strong></div>
+        <div id="cartItems"></div>
+        <div style="margin-top:12px;">
+          <div class="small">টোটাল: <span id="cartTotal">0</span> টাকা</div>
+          <div style="margin-top:6px;display:flex;gap:8px;">
+            <button class="btn" id="clearCart" style="flex:1;">সব ক্লিয়ার</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // ====== ডামি প্রোডাক্ট লিস্ট (নিজের মতো করে বদলাবে) ======
+    const allProducts = [
+      { id: "g1", name: "স্মার্টফোন Pro", price: 29999, image: "https://via.placeholder.com/300x200?text=Smartphone" },
+      { id: "g2", name: "ব্লুটুথ হেডফোন", price: 4500, image: "https://via.placeholder.com/300x200?text=Headphone" },
+      { id: "g3", name: "পাওয়ার ব্যাংক ১০০০০mAh", price: 2200, image: "https://via.placeholder.com/300x200?text=Power+Bank" },
+      { id: "g4", name: "ওয়্যারলেস চার্জার", price: 1800, image: "https://via.placeholder.com/300x200?text=Wireless+Charger" },
+      { id: "g5", name: "স্মার্টওয়াচ X", price: 8200, image: "https://via.placeholder.com/300x200?text=Smartwatch" }
+    ];
+
+    // ====== কার্ট লোকালস্টোরেজ ======
+    function getCart(){ return JSON.parse(localStorage.getItem("crown_cart")||"{}"); }
+    function saveCart(c){ localStorage.setItem("crown_cart", JSON.stringify(c)); }
+    function addToCart(id){ 
+      const c = getCart();
+      c[id] = (c[id]||0)+1;
+      saveCart(c);
+      renderCart();
+    }
+    function removeFromCart(id){
+      const c = getCart();
+      delete c[id];
+      saveCart(c);
+      renderCart();
+    }
+    function clearCart(){ localStorage.removeItem("crown_cart"); renderCart(); }
+
+    // ====== প্রোডাক্ট দেখানো + সার্চ ======
+    const productsGrid = document.getElementById("productsGrid");
+    const searchInput = document.getElementById("searchInput");
+    function renderProducts(filter=""){
+      productsGrid.innerHTML="";
+      const q = filter.trim().toLowerCase();
+      allProducts
+        .filter(p => p.name.toLowerCase().includes(q))
+        .forEach(p => {
+          const div = document.createElement("div");
+          div.className="card";
+          div.innerHTML=`
+            <img src="${p.image}" alt="${p.name}" />
+            <div><strong>${p.name}</strong></div>
+            <div class="price">${p.price.toLocaleString()} টাকা</div>
+            <button class="btn" data-id="${p.id}">কার্টে যোগ করো</button>
+          `;
+          productsGrid.appendChild(div);
+          div.querySelector("button").addEventListener("click", ()=> addToCart(p.id));
+        });
+    }
+    searchInput.addEventListener("input", e => renderProducts(e.target.value));
+
+    // ====== কার্ট রেন্ডার ======
+    function renderCart(){
+      const cartDiv = document.getElementById("cartItems");
+      cartDiv.innerHTML="";
+      const cart = getCart();
+      let total = 0;
+      Object.entries(cart).forEach(([id, qty])=>{
+        const prod = allProducts.find(p=>p.id===id);
+        if(!prod) return;
+        const line = document.createElement("div");
+        line.className="cart-item";
+        const subtotal = prod.price * qty;
+        total += subtotal;
+        line.innerHTML=`
+          <div style="flex:1;">
+            ${prod.name} x ${qty} <div class="small">${(subtotal).toLocaleString()} টাকা</div>
+          </div>
+          <div>
+            <button data-remove="${id}" style="border:none;background:none;cursor:pointer;font-size:1rem;">✕</button>
+          </div>
+        `;
+        cartDiv.appendChild(line);
+        line.querySelector("[data-remove]").addEventListener("click", ()=> removeFromCart(id));
+      });
+      document.getElementById("cartTotal").innerText = total.toLocaleString();
+    }
+
+    document.getElementById("clearCart").addEventListener("click", clearCart);
+
+    // প্রাথমিক লোড
+    renderProducts();
+    renderCart();
+
+    // ====== চেকআউট বাটন (পেমেন্ট যোগ করতে এখানে ব্যাকএন্ড লাগবে) ======
+    document.getElementById("checkoutBtn").addEventListener("click", ()=>{
+      const cart = getCart();
+      if(Object.keys(cart).length === 0){
+        alert("কার্ট খালি আছে।");
+        return;
+      }
+      // TODO: এখানে তুমি নিজের সার্ভারের মাধ্যমে Stripe বা অন্য পেমেন্ট গেটওয়ে কল করিয়ে চেকআউট করাবে।
+      alert("পেমেন্ট ফাংশনালিটি এখনো সেট করা হয়নি। পরে এখানে Checkout Session তৈরি করে রিডাইরেক্ট দাও।");
+    });
+  </script>
+</body>
+</html>
